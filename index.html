@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<title>All In</title>
+<meta name="claude:search" content="لعبة ورق مراهنة اسمها All In لأربعة لاعبين: أنت ضد ثلاثة بوتات، أو أونلاين مع صاحبك في غرفة برمز. كل لاعب يملك أربع أوراق من A وشايب وبنت وولد، ويراهن برقائق وهمية على أن تشكيلته الأقوى. تصميم أخضر شبيه بطاولة الورق.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#0f5132;--panel:#0b3d26;--card:#fff;--ink:#1b1b1b;--red:#c62828;--text:#f4f1e8;--gold:#f2c14e;--btnink:#2b2100}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0a2e1d;--panel:#071f14;--card:#eee}}
+:root[data-theme="dark"]{--bg:#0a2e1d;--panel:#071f14;--card:#eee}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+.wrap{max-width:480px;margin:0 auto;padding:12px}
+.title{font-weight:800;font-size:18px;margin-bottom:8px;overflow:hidden}
+.seat{background:var(--panel);border-radius:12px;padding:8px 10px;margin-bottom:8px}
+.seat.fold{opacity:.45}
+.info{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px}
+.gold{color:var(--gold);font-weight:700}
+.hand{display:flex;gap:6px}
+.c{width:46px;height:66px;background:var(--card);color:var(--ink);border-radius:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:18px;font-weight:700;direction:ltr;box-shadow:0 2px 5px #0006}
+.c.r{color:var(--red)}
+.c.back{background:repeating-linear-gradient(45deg,#7b1fa2,#7b1fa2 6px,#4a148c 6px,#4a148c 12px);color:transparent}
+.me .c{width:58px;height:84px;font-size:22px}
+.msg{margin:10px 0;padding:10px;border-radius:10px;background:var(--panel);text-align:center;font-weight:700;min-height:44px;font-size:15px}
+.row{display:flex;gap:8px;margin-top:8px}
+button{flex:1;padding:13px;border:0;border-radius:12px;background:var(--gold);color:var(--btnink);font-size:16px;font-weight:700;font-family:inherit}
+button.sec{background:#d9d4c5}
+button.step{flex:0 0 52px}
+button:disabled{opacity:.35}
+.amt{display:flex;align-items:center;justify-content:center;gap:12px;font-size:18px}
+.legend{font-size:12px;opacity:.75;margin-top:10px;text-align:center}
+.table{display:grid;grid-template-columns:78px 1fr 78px;grid-template-rows:auto 150px auto;gap:6px 4px;background:radial-gradient(ellipse at center,#1c7a4d,#0b3d26);border-radius:20px;padding:10px;border:3px solid #6d4c2a;margin-bottom:8px}
+.s{display:flex;flex-direction:column;align-items:center;gap:4px}
+.s.top{grid-column:1/4;grid-row:1}
+.s.left{grid-column:1;grid-row:2}
+.s.right{grid-column:3;grid-row:2}
+.s.bottom{grid-column:1/4;grid-row:3}
+.s.fold{opacity:.45}
+.mid{grid-column:2;grid-row:2;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:12px;opacity:.9;line-height:1.5}
+.s .info{display:flex;flex-direction:column;align-items:center;font-size:12px;line-height:1.3;margin:0}
+.s.top .info,.s.bottom .info{flex-direction:row;gap:10px;font-size:14px}
+.s.turn .info b{color:var(--gold)}
+.s.left .hand,.s.right .hand{flex-direction:column;align-items:center;gap:0;min-height:0}
+.s.left .c,.s.right .c{width:46px;height:62px;flex-direction:row;justify-content:center;align-items:flex-start;padding-top:4px;font-size:15px;gap:1px;margin-top:-38px}
+.s.left .c:first-child,.s.right .c:first-child{margin-top:0}
+.s.bottom .c{width:58px;height:84px;font-size:22px}
+.s .hand{min-height:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="title">🃏 All In <span id="tg" style="font-size:13px;opacity:.8"></span><button id="bk" style="display:none;float:left;flex:none;padding:6px 14px;font-size:14px" onclick="goBack()">→ رجوع</button></div>
+  <div id="seats"></div>
+  <div class="msg" id="msg"></div>
+  <div id="ctl"></div>
+  <div class="legend">K = شايب · Q = بنت · J = ولد</div>
+  <div class="legend" style="opacity:.6;margin-top:6px">© 2026 All In — جميع الحقوق محفوظة لـ <a href="https://instagram.com/8as.im" target="_blank" rel="noopener" style="color:inherit">8as.im</a> على إنستغرام</div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const SU=["♠","♥","♦","♣"], NM={4:"A",3:"K",2:"Q",1:"J"};
+const NAMES=["أنت","سعد","علي","خالد"],ONN=["المضيف","الضيف","علي","خالد"];
+const CATN=["","ورقة عالية","زوج","زوجين","ثلاث متشابهة","أربع متشابهة","فل هاوس"];
+const STR=[0,.1,.3,.55,.72,.9,1];
+let ROLE=null,ME=0,DB=null,CODE="",lastSeq=0,lk="",UN=null,P=[],round=0,order=[],pos=0,tb=0,phase="idle",myBet=500,topI=0,dq=[],dpos=0,target=50000,over=false;
+
+function ev(h){
+  const cnt={};h.forEach(c=>cnt[c.r]=(cnt[c.r]||0)+1);
+  const g=Object.entries(cnt).map(([r,n])=>({r:+r,n})).sort((a,b)=>b.n-a.n||b.r-a.r);
+  if(h.every(c=>c.s===h[0].s))return{cat:6,v:[]};
+  if(g[0].n===4)return{cat:5,v:[g[0].r]};
+  if(g[0].n===3)return{cat:4,v:[g[0].r,g[1].r]};
+  if(g[0].n===2&&g[1].n===2)return{cat:3,v:[g[0].r,g[1].r]};
+  if(g[0].n===2)return{cat:2,v:g.map(x=>x.r)};
+  return{cat:1,v:g.map(x=>x.r)};
+}
+function lex(a,b){for(let i=0;i<a.length;i++){if(a[i]!==b[i])return a[i]-b[i];}return 0;}
+function cmp(a,b){
+  if(a.cat>=5||b.cat>=5)return (a.cat-b.cat)||lex(a.v,b.v);
+  if(a.cat===4&&b.cat===3)return a.v[0]>b.v[0]?1:-1;
+  if(a.cat===3&&b.cat===4)return -cmp(b,a);
+  if(a.cat!==b.cat)return a.cat-b.cat;
+  return lex(a.v,b.v);
+}
+function need(){return tb?tb+500:500;}
+function msg(t){$("msg").textContent=t;}
+
+function init(){
+  P=(ROLE==="host"?ONN:NAMES).map(n=>({n,chips:10000,hand:[],bet:0,fold:false,show:false,loaned:false,debt:false,out:false,plan:"",bl:.25+Math.random()*.35}));
+  round=0;over=false;assignTypes();$("bk").style.display="none";$("tg").textContent="— الهدف: "+target;newRound();
+}
+function newRound(){
+  const d=[];for(const s of SU)for(const r of [1,2,3,4])d.push({r,s});
+  for(let i=15;i>0;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]];}
+  P.forEach((p,i)=>{p.hand=d.slice(i*4,i*4+4).sort((a,b)=>b.r-a.r);p.bet=0;p.fold=p.chips<=0;p.show=false;p.rv=false;const _s=STR[ev(p.hand).cat];p.plan=i&&_s<.3&&Math.random()<p.bl?"bluff":(i&&_s>=.72&&Math.random()<(p.tp?p.tp.slow:.35)?"slow":"");});
+  const st=round%4;
+  order=[0,1,2,3].map(i=>(st+i)%4);pos=0;tb=0;phase="bet";
+  msg("جولة "+(round+1)+" — يبدأ "+P[st].n);
+  next();
+}
+function next(){
+  if(pos>=4){decide();return;}
+  const i=order[pos],p=P[i];
+  if(p.fold){pos++;next();return;}
+  myBet=Math.min(need(),p.chips);
+  render();
+  if(!isH(i))setTimeout(()=>bot(i),900);
+}
+function act(i,b){
+  const p=P[i];
+  if(b===null){p.fold=true;msg(p.n+" انسحب");}
+  else{p.bet=b;tb=Math.max(tb,b);msg(p.n+" راهن "+b+(b>=p.chips?" (All in!)":""));}
+  pos++;render();setTimeout(next,800);
+}
+function bot(i){
+  const p=P[i],e=ev(p.hand),s=STR[e.cat],n=need();
+  const ps=p.plan==="bluff"?.65+Math.random()*.3:(p.plan==="slow"?.2+Math.random()*.15:s+(Math.random()-.5)*.3);
+  if(tb&&p.plan!=="bluff"&&s<.25&&Math.random()<.6)return act(i,null);
+  const k=Math.round(Math.max(0,ps)*3);let b=tb?n+500*k:500+500*k;if(ps>.6&&Math.random()<.12)b+=1000;
+  act(i,Math.min(b,p.chips));
+}
+function finish(){
+  phase="end";
+  const act_=P.filter(p=>!p.fold);
+  act_.forEach(p=>p.show=true);
+  let t;
+  if(act_.length<=1){const w=act_[0];if(w){w.chips+=w.bet;if(P.indexOf(w)===topI)payDeal(w.bet);t="🏆 "+w.n+" فاز لأن الكل انسحب، وربح "+w.bet;}else t="الكل انسحب";}
+  else{
+    const es=act_.map(p=>ev(p.hand));
+    let best=0;es.forEach((e,k)=>{if(cmp(e,es[best])>0)best=k;});
+    const wins=act_.filter((p,k)=>cmp(es[k],es[best])===0);
+    const losers=act_.filter(p=>!wins.includes(p));
+    losers.forEach(p=>p.chips-=p.bet);
+    const tbet=Math.max(...act_.map(p=>p.bet));wins.forEach(p=>p.chips+=wins.length>1?Math.floor(P[topI].bet/(500*wins.length))*500:p.bet);if(wins.length===1&&P.indexOf(wins[0])===topI)payDeal(wins[0].bet);if(wins.length>1)dealNote=" — تعادل: كل واحد ربح "+Math.floor(P[topI].bet/(500*wins.length))*500+(Object.keys(deal).length?" وانلغت الصفقة":"");
+    t="🏆 فاز "+wins.map(p=>p.n).join(" و ")+" بـ"+CATN[es[best].cat]+(losers.length?" — خسر "+losers.map(p=>p.n+" "+p.bet).join("، "):"");
+  }
+  round++;msg(t+dealNote);dealNote="";settle();
+}
+function decide(){
+  const a=[0,1,2,3].filter(i=>!P[i].fold);
+  if(a.length<=1){finish();return;}
+  topI=a.reduce((x,y)=>P[y].bet>=P[x].bet?y:x);
+  dq=a.filter(i=>i!==topI).concat(topI);dpos=0;phase="dec";
+  msg("أعلى رهان: "+P[topI].n+" ("+P[topI].bet+") — الباقين: يكشفون أو ينسحبون");
+  nextDec();
+}
+function nextDec(){
+  if(dpos>=dq.length){finish();return;}
+  const i=dq[dpos];render();
+  if(i!==0)setTimeout(()=>botDec(i),900);
+}
+function decAct(i,reveal){
+  if(reveal){P[i].rv=true;msg(P[i].n+" قرر: "+" كشف أوراقه");}
+  else{P[i].fold=true;msg(P[i].n+" انسحب");}
+  dpos++;render();setTimeout(nextDec,800);
+}
+function botDec(i){
+  const p=P[i],e=ev(p.hand),s=STR[e.cat]+(e.v[0]||0)*.03,others=P.filter(x=>x.rv&&x!==p).length;
+  let f;
+  if(i===topI)f=others===0?false:(p.plan==="bluff"?Math.random()<.9:s<.3&&Math.random()<.7);
+  else{const big=P[topI].bet/Math.max(p.chips,1);f=p.plan==="bluff"?Math.random()<.85:(s<.12||Math.random()<Math.max(0,(.55-s)*(.6+big*.4)));}
+  decAct(i,!f);
+}
+function setup(){
+  over=false;phase="idle";P=[];
+  $("seats").innerHTML="";$("tg").textContent="";
+  msg("حدّد المبلغ اللي لو وصله أول واحد يفوز باللعبة");
+  $("ctl").innerHTML='<div class="amt"><input id="tgt" type="number" inputmode="numeric" value="50000" step="5000" style="width:140px;font-size:18px;padding:8px;border-radius:8px;border:0;text-align:center"></div><div class="row"><button id="st">ابدأ اللعبة</button></div><div class="row"><button class="sec" id="hs">أنشئ غرفة أونلاين</button></div><div class="row"><input id="cd" inputmode="numeric" placeholder="رمز الغرفة" style="flex:1;min-width:0;font-size:18px;padding:10px;border-radius:12px;border:0;text-align:center"><button class="sec" id="gs">ادخل غرفة</button></div><div class="row"><button class="sec" id="rl">📖 قوانين اللعبة</button></div><div id="rules" style="display:none;text-align:right;font-size:13px;line-height:1.8;background:var(--panel);border-radius:10px;padding:10px;margin-top:8px"><b>الفكرة:</b> أربعة لاعبين، 16 ورقة (A وK وQ وJ من 4 أشكال)، كل واحد يأخذ 4 أوراق. الترتيب: A ثم K ثم Q ثم J.<br><b>الرقائق:</b> كل لاعب يبدأ بـ 10000. أقل رهان 500، واللي بعده يرفع 500 على الأقل أو ينسحب، ولو رقائقه أقل يدخل All In.<br><b>قوة الأوراق (الأعلى أولاً):</b> A وK وQ وJ بنفس الشكل (فل هاوس) ← أربع متشابهة ← ثلاث متشابهة ← زوجين ← زوج ← ورقة عالية. الثلاث تغلب الزوجين بس لو ورقتها أعلى من كل أوراق الزوجين.<br><b>بعد المزايدة:</b> صاحب أعلى رهان يقدر يفاوض الباقين عشان ينسحبوا مقابل جزء من ربحه (لازم الكل يوافق، واللي يرفض يكمل). بعدها الكل يختار بنفس الوقت: كشف أو انسحاب.<br><b>النتيجة:</b> الانسحاب ما يكلف شي. الخاسر يخسر رهانه بس، والفايز يربح رهانه بس. لو تعادلوا يتقسم مبلغ أعلى رهان بينهم.<br><b>الفوز باللعبة:</b> أول واحد يوصل الهدف اللي تحددونه. اللي تخلص رقائقه يستلف 500 مرة وحدة ويرجعها لما يوصل 1000، ولو خلصت مرة ثانية يطلع.<br><b>أونلاين:</b> أنشئ غرفة وأعط الرمز لصاحبك.</div>';
+  $("st").onclick=()=>{const v=+$("tgt").value;if(!(v>10000)){msg("اكتب مبلغ أكبر من 10000");return;}target=v;ROLE=null;ME=0;init();};
+  $("hs").onclick=hostRoom;$("gs").onclick=guestJoin;
+  $("rl").onclick=()=>{const r=$("rules");r.style.display=r.style.display==="none"?"block":"none";};
+}
+function borrow(i){
+  const p=P[i];p.chips=500;p.loaned=true;p.debt=true;
+  msg("استلفت 500 من البنك، ترجعها لما توصل 1000");render();
+}
+function settle(){
+  const notes=[];
+  P.forEach((p,i)=>{
+    if(p.debt&&p.chips>=1000){p.chips-=500;p.debt=false;notes.push(p.n+" رجّع 500 للبنك");}
+    if(p.chips<=0){
+      if(p.loaned)p.out=true;
+      else if(!isH(i)){p.chips=500;p.loaned=true;p.debt=true;notes.push(p.n+" استلف 500 من البنك");}
+    }
+  });
+  if(notes.length)$("msg").textContent+=" | "+notes.join("، ");
+  const w=P.filter(p=>p.chips>=target).sort((a,b)=>b.chips-a.chips)[0];
+  const alive=P.filter(p=>!p.out);
+  let end=null;
+  if(w)end="🏆 "+(w===P[0]?"مبروك! وصلت للهدف وفزت باللعبة":w.n+" وصل للهدف وفاز باللعبة");
+  else if(HS().every(i=>P[i].out))end="😔 خسرت كل رقائقك مرتين، انتهت اللعبة بالنسبة لك";
+  else if(alive.length<=1)end="🏆 "+(alive[0]===P[0]?"مبروك! أنت آخر واحد باقي وفزت":alive[0].n+" آخر واحد باقي وفاز باللعبة");
+  if(end){over=true;$("msg").textContent=end;}
+  render();
+}
+function seatHTML(i,cur,pos){
+  const p=P[i],hide=i!==ME&&!p.show;
+  const st=p.out?"خرج":p.fold?"منسحب":(p.rv?"قرر الكشف":(p.bet?"رهان "+p.bet:"—"));
+  const cs=p.hand.map(c=>card(c,hide)).join("");
+  const info='<div class="info"><b>'+(cur===i?"▶ ":"")+p.n+(p.debt?" 🏦":"")+'</b><span class="gold">'+p.chips+'</span><small>'+st+'</small></div>';
+  return '<div class="s '+pos+(p.fold?" fold":"")+(cur===i?" turn":"")+'">'+(pos==="bottom"?'<div class="hand">'+cs+'</div>'+info:info+'<div class="hand">'+cs+'</div>')+'</div>';
+}
+function drawTable(cur){
+  $("seats").innerHTML='<div class="table">'+seatHTML((ME+2)%4,cur,"top")+seatHTML((ME+1)%4,cur,"left")+'<div class="mid">الجولة '+(phase==="end"?round:round+1)+'<br>أعلى رهان<br><b class="gold">'+tb+'</b></div>'+seatHTML((ME+3)%4,cur,"right")+seatHTML(ME,cur,"bottom")+'</div>';
+}
+function botDecide(i){
+  const p=P[i],e=ev(p.hand),s=STR[e.cat]+(e.v[0]||0)*.03;
+  if(i===topI)return p.plan==="bluff"?Math.random()<.2:!(s<.3&&Math.random()<.7);
+  const big=P[topI].bet/Math.max(p.chips,1);
+  return p.plan==="bluff"?Math.random()>=.85:!(s<.12||Math.random()<Math.max(0,(.55-s)*(.6+big*.4)));
+}
+function nextDec(){
+  dq.forEach(i=>{P[i].dec=isH(i)?undefined:botDecide(i);});
+  msg("كلنا نختار في نفس الوقت: كشف أو انسحاب");
+  if(!dq.some(isH)){phase="res";render();setTimeout(resolve,1200);return;}
+  render();
+}
+function decAct(i,reveal){P[i].dec=reveal;if(dq.every(j=>P[j].dec!==undefined))resolve();else render();}
+function resolve(){
+  phase="res";
+  const parts=[];
+  dq.forEach(i=>{const p=P[i];if(p.dec){p.rv=true;parts.push(p.n+": كشف");}else{p.fold=true;parts.push(p.n+": انسحب");}});
+  msg("القرارات: "+parts.join(" · "));render();setTimeout(finish,2200);
+}
+let opp=[],offers={},results={},pend=false,ctr=null;
+function decide(){
+  const a=[0,1,2,3].filter(i=>!P[i].fold);
+  if(a.length<=1){finish();return;}
+  topI=a.reduce((x,y)=>P[y].bet>=P[x].bet?y:x);
+  dq=a.filter(i=>i!==topI).concat(topI);dpos=0;
+  opp=a.filter(i=>i!==topI);offers={};results={};pend=false;ctr=null;deal={};dealNote="";cnt=false;cm=false;
+  msg("أعلى رهان: "+P[topI].n+" ("+P[topI].bet+")");
+  phase="neg";
+  if(isH(topI)){opp.forEach(i=>offers[i]=0);render();return;}
+  render();setTimeout(botNeg,1200);
+}
+function botAns(i,o){
+  const p=P[i],s=STR[ev(p.hand).cat];
+  if(p.plan==="bluff"&&Math.random()<.5)return false;
+  const need=Math.max(0,2*s-1)*p.bet*(.6+Math.random()*.8);
+  return o>=need;
+}
+function botNeg(){
+  const T=P[topI];
+  if(Math.random()<.3){noDeal();return;}
+  opp.forEach(i=>offers[i]=Math.floor(T.bet*(.15+Math.random()*.25)/500)*500);let tt=opp.reduce((s,i)=>s+offers[i],0);while(tt>T.bet&&opp.some(i=>offers[i]>0)){offers[opp.find(i=>offers[i]>0)]-=500;tt-=500;}
+  opp.filter(i=>i!==0).forEach(i=>results[i]=botAns(i,offers[i]));
+  if(opp.includes(0)){pend=true;msg(T.n+" يعرض عليك "+offers[0]+" رقائق مقابل انسحابك");render();return;}
+  msg(T.n+" يفاوض الباقين...");render();setTimeout(conclude,1500);
+}
+function humanAns(ok){hAct("ans",ok);}
+function runDeal(){
+  results={};opp.forEach(i=>{if(!isH(i))results[i]=botAns(i,offers[i]);});
+  if(opp.some(i=>results[i]===undefined)){pend=true;msg(P[topI].n+" عرض صفقة: "+opp.map(i=>P[i].n+" "+offers[i]).join("، ")+" — ننتظر الردود");render();}
+  else conclude();
+}
+function conclude(){
+  if(opp.every(i=>results[i]))applyDeal();
+  else noDeal("ما تم اتفاق، رفض: "+opp.filter(i=>!results[i]).map(i=>P[i].n).join("، "));
+}
+function noDeal(t){
+  phase="res";if(t)msg(t);render();
+  setTimeout(()=>{phase="dec";nextDec();},t?1800:200);
+}
+function applyDeal(){
+  const T=P[topI],tot=opp.reduce((s,i)=>s+offers[i],0);
+  opp.forEach(i=>{P[i].fold=true;P[i].chips+=offers[i];});
+  T.chips+=T.bet-tot;
+  phase="end";round++;
+  msg("🤝 اتفاق! "+T.n+" ربح "+T.bet+" ووزّع "+tot+" على الباقين");
+  settle();
+}
+function negUI(){
+  const c=$("ctl");
+  if(topI===ME&&!pend){
+    const tot=Object.values(offers).reduce((s,v)=>s+v,0),mx=P[ME].bet;
+    c.innerHTML='<div style="font-size:14px;margin-bottom:6px;text-align:center">اعرض على كل واحد مبلغ من ربحك ('+mx+') عشان ينسحب. لازم الكل يوافق.</div>'+opp.map(i=>'<div class="amt" style="margin:4px 0"><span style="width:60px">'+P[i].n+'</span><button class="step" data-i="'+i+'" data-d="-500">−</button><b style="min-width:60px;text-align:center">'+offers[i]+'</b><button class="step" data-i="'+i+'" data-d="500">+</button></div>').join("")+'<div style="text-align:center;font-size:14px;margin:6px 0">المجموع: '+tot+' / '+mx+'</div><div class="row"><button id="of">اعرض الصفقة</button><button class="sec" id="sk">بدون تفاوض</button></div>';
+    c.querySelectorAll(".step").forEach(b=>b.onclick=()=>{const i=+b.dataset.i,d=+b.dataset.d,nv=Math.max(0,offers[i]+d);if(tot-offers[i]+nv<=mx){offers[i]=nv;negUI();}});
+    $("of").onclick=()=>hAct("offer",offers);
+    $("sk").onclick=()=>hAct("skip");
+  }else if(topI===ME&&pend&&ctr){c.innerHTML='<div style="font-size:14px;text-align:center;margin-bottom:6px">'+P[ctr.s].n+' يطلب '+ctr.c+' بدل '+offers[ctr.s]+' مقابل انسحابه</div><div class="row"><button id="ca">أقبل</button><button class="sec" id="cr">أرفض</button></div>';$("ca").onclick=()=>hAct("cans",true);$("cr").onclick=()=>hAct("cans",false);}else if(pend&&opp.includes(ME)&&results[ME]===undefined&&!(ctr&&ctr.s===ME)){pendUI(c);}else if(false){
+    c.innerHTML='<div class="row"><button id="ac">أقبل وأنسحب</button><button class="sec" id="rf">أرفض</button></div>';
+    $("ac").onclick=()=>humanAns(true);$("rf").onclick=()=>humanAns(false);
+  }else c.innerHTML="";
+}
+let deal={},dealNote="";
+function payDeal(g){
+  const ids=Object.keys(deal).map(Number),tot=ids.reduce((s,i)=>s+deal[i],0);
+  if(!tot)return;
+  const f=Math.min(1,g/tot);let paid=0;
+  ids.forEach(i=>{const x=Math.round(deal[i]*f);P[i].chips+=x;paid+=x;});
+  P[topI].chips-=paid;
+  dealNote=" — وزّع "+paid+" على اللي وافقوا على الصفقة";
+  deal={};
+}
+function conclude(){
+  const acc=opp.filter(i=>results[i]),ref=opp.filter(i=>!results[i]);
+  if(!ref.length){applyDeal();return;}
+  if(!acc.length){noDeal("ما تم اتفاق، رفض: "+ref.map(i=>P[i].n).join("، "));return;}
+  deal={};acc.forEach(i=>{deal[i]=offers[i];P[i].fold=true;});
+  dq=ref.concat(topI);
+  noDeal("وافق "+acc.map(i=>P[i].n).join("، ")+" وانسحب، ورفض "+ref.map(i=>P[i].n).join("، ")+". نكمل مع الباقين، ولو فاز صاحب أعلى رهان يأخذون نصيبهم");
+}
+const TYPES={smart:{bl:.08,slow:.25,ag:.5,noise:.1,fold:1,gen:1,acc:1},cunning:{bl:.5,slow:.5,ag:.7,noise:.15,fold:.8,gen:.7,acc:.7},kind:{bl:.04,slow:.05,ag:.2,noise:.1,fold:1.2,gen:1.6,acc:1.4},random:{bl:.3,slow:.3,ag:.5,noise:.6,fold:1,gen:1,acc:1}};
+function assignTypes(){
+  const ks=Object.keys(TYPES).sort(()=>Math.random()-.5);
+  [1,2,3].forEach((i,k)=>{P[i].type=ks[k];P[i].tp=TYPES[ks[k]];P[i].bl=TYPES[ks[k]].bl;});
+}
+function sv(p){const e=ev(p.hand);return STR[e.cat]+(e.v[0]||0)*.03;}
+function bot(i){
+  const p=P[i],T=p.tp,s=sv(p),n=need(),pres=tb?Math.min(1.5,tb/Math.max(p.chips,1)):0;
+  let ps;
+  if(p.plan==="bluff")ps=.65+Math.random()*.3;
+  else if(p.plan==="slow")ps=.2+Math.random()*.15;
+  else ps=s+(Math.random()-.5)*T.noise*1.5;
+  if(tb&&p.plan!=="bluff"&&p.plan!=="slow"){
+    const weak=Math.max(0,.45-s)*T.fold*(.6+pres);
+    if(Math.random()<weak||(n>p.chips&&s<.3&&Math.random()<.8))return act(i,null);
+  }
+  if(tb&&p.plan==="bluff"&&n>p.chips*.8&&Math.random()<.7)return act(i,null);
+  const k=Math.round(Math.max(0,ps)*3*(.5+T.ag));
+  let b=tb?n+500*k:500+500*k;
+  if(T.noise>.4&&Math.random()<.15)b+=500*(1+(Math.random()*3|0));
+  act(i,Math.min(b,p.chips));
+}
+function botAns(i,o){
+  const p=P[i],T=p.tp,s=sv(p)+(Math.random()-.5)*T.noise*.4;
+  if(p.plan==="bluff"&&Math.random()<(T.bl>.4?.6:.3))return false;
+  const gain=Math.max(0,2*Math.min(1,s)-1)*p.bet;
+  const need=gain*(.7+Math.random()*.5)/T.acc;
+  if(T.noise>.4&&Math.random()<.25)return Math.random()<.5;
+  return o>=need;
+}
+function botDecide(i){
+  const p=P[i],T=p.tp,s=sv(p)+(Math.random()-.5)*T.noise*.4;
+  const big=P[topI].bet/Math.max(p.chips,1);
+  if(i===topI){
+    if(p.plan==="bluff")return Math.random()<.15;
+    return !(s<.3&&Math.random()<.7*T.fold);
+  }
+  if(p.plan==="bluff")return Math.random()<.1;
+  const f=s<.12||Math.random()<Math.max(0,(.55-s)*(.6+big*.4)*T.fold);
+  return !f;
+}
+function botNeg(){
+  const T0=P[topI],T=T0.tp;
+  const pn=(T0.plan==="bluff"?.85:.5)+(T.gen>1.2?.15:0);
+  if(Math.random()>pn){noDeal();return;}
+  opp.forEach(i=>offers[i]=Math.floor(T0.bet*(.15+Math.random()*.25)*T.gen*(T0.plan==="bluff"?1.2:1)/500)*500);
+  let tt=opp.reduce((s,i)=>s+offers[i],0);
+  while(tt>T0.bet&&opp.some(i=>offers[i]>0)){offers[opp.find(i=>offers[i]>0)]-=500;tt-=500;}
+  opp.filter(i=>!isH(i)).forEach(i=>results[i]=botAns(i,offers[i]));
+  if(opp.some(isH)){pend=true;msg(ROLE?T0.n+" عرض صفقة: "+opp.map(i=>P[i].n+" "+offers[i]).join("، ")+" — ننتظر الردود":T0.n+" يعرض عليك "+offers[0]+" رقائق مقابل انسحابك");render();return;}
+  msg(T0.n+" يفاوض الباقين...");render();setTimeout(conclude,1500);
+}
+let cnt=false,cm=false,cval=500;
+function pendUI(c){
+  if(cm){
+    c.innerHTML='<div style="font-size:14px;text-align:center;margin-bottom:6px">عرضك المضاد: كم تبي مقابل انسحابك؟</div><div class="amt"><button class="step" id="cmn">−</button><b style="min-width:70px;text-align:center">'+cval+'</b><button class="step" id="cpl">+</button></div><div class="row"><button id="cs">أرسل</button><button class="sec" id="cb">رجوع</button></div>';
+    $("cmn").onclick=()=>{cval=Math.max(500,cval-500);pendUI(c);};
+    $("cpl").onclick=()=>{cval=Math.min(Math.max(500,P[topI].bet),cval+500);pendUI(c);};
+    $("cs").onclick=sendCounter;
+    $("cb").onclick=()=>{cm=false;pendUI(c);};
+  }else{
+    c.innerHTML='<div style="font-size:14px;text-align:center;margin-bottom:6px">'+P[topI].n+' يعرض عليك '+offers[ME]+' رقائق مقابل انسحابك</div><div class="row"><button id="ac">أقبل وأنسحب</button><button class="sec" id="rf">أرفض</button></div>'+(cnt?'':'<div class="row"><button class="sec" id="ct">عرض مضاد</button></div>');
+    $("ac").onclick=()=>humanAns(true);
+    $("rf").onclick=()=>humanAns(false);
+    if(!cnt)$("ct").onclick=()=>{cm=true;cval=Math.min(Math.max(500,P[topI].bet),offers[ME]+500);pendUI(c);};
+  }
+}
+function counterAns(s,c){
+  if(!(phase==="neg"&&pend&&opp.includes(s)&&results[s]===undefined&&!ctr))return;
+  c=Math.max(500,Math.min(Math.max(500,P[topI].bet),Math.floor((+c||0)/500)*500));
+  if(isH(topI)){ctr={s,c};msg(P[s].n+" يطلب "+c+" بدل "+offers[s]+" — ننتظر رد "+P[topI].n);render();return;}
+  const T0=P[topI],T=T0.tp,cur=offers[s];
+  const others=opp.filter(i=>i!==s).reduce((s,i)=>s+offers[i],0);
+  const maxAff=Math.max(0,T0.bet-others);
+  const ceil=Math.min(maxAff,Math.floor(T0.bet*(T0.plan==="bluff"?.5:.25)*T.gen/500)*500);
+  let nv,note;
+  if(c<=ceil){nv=c;note=T0.n+" وافق على عرضك: "+nv;}
+  else if(T.bl>.4&&c>cur*2&&Math.random()<.6){nv=Math.max(0,cur-500);note=T0.n+" انزعج وقلّل عرضه إلى "+nv;}
+  else{
+    nv=Math.min(maxAff,cur+500*(1+(Math.random()<.4?1:0)));
+    if(nv>=c)nv=Math.max(cur,c-500);
+    note=T0.n+(nv===cur?" ثبّت عرضه عند ":" عدّل عرضه إلى ")+nv;
+  }
+  offers[s]=nv;
+  msg((ROLE?P[s].n+": ":"")+note+" — تقبل؟");render();
+}
+function sendCounter(){hAct("counter",cval);cnt=true;cm=false;render();}
+function botAns(i,o){
+  const p=P[i],T=p.tp,s=sv(p)+(Math.random()-.5)*T.noise*.4,tb0=P[topI].bet;
+  if(p.plan==="bluff"&&Math.random()<(T.bl>.4?.6:.3))return false;
+  const gain=Math.max(0,2*Math.min(1,s)-1)*p.bet;
+  const pride=tb0*({smart:.2,cunning:.3,kind:.1,random:.2}[p.type]||.2)*(.5+Math.random());
+  const hope=s>.3?(s-.3)*tb0*.8:0;
+  const need=Math.max(gain,pride,hope)*(.8+Math.random()*.4)/T.acc;
+  if(T.noise>.4&&Math.random()<.3)return Math.random()<.5;
+  return o>=need;
+}
+function card(c,hide){
+  if(hide)return '<div class="c back">?</div>';
+  return '<div class="c'+((c.s==="♥"||c.s==="♦")?" r":"")+'"><span>'+NM[c.r]+'</span><span>'+c.s+'</span></div>';
+}
+function render(){
+  const cur=phase==="bet"&&pos<4?order[pos]:-1;
+  const _x=[1,2,3,0].map(i=>{
+    const p=P[i],hide=i!==0&&!p.show;
+    return '<div class="seat'+(p.fold?" fold":"")+(i===0?" me":"")+'"><div class="info"><span>'+(cur===i?"▶ ":"")+p.n+(p.debt?" 🏦":"")+'</span><span class="gold">'+p.chips+'</span><span>'+(p.out?"خرج":p.fold?"منسحب":(p.bet?"الرهان: "+p.bet:"—"))+'</span></div><div class="hand">'+p.hand.map(c=>card(c,hide)).join("")+'</div></div>';
+  }).join("");
+  drawTable(cur);syncOut();const me=P[ME],ctl=$("ctl");
+  if(over){ctl.innerHTML='<div class="row"><button id="ng">لعبة جديدة</button></div>';if(ROLE==="guest"){$("ng").disabled=true;$("ng").textContent="ننتظر المضيف...";}else $("ng").onclick=setup;return;}
+  if(me.chips<=0&&!me.loaned){ctl.innerHTML='<div class="row"><button id="ln">استلف 500 من البنك</button></div>';$("ln").onclick=()=>hAct("borrow");return;}
+  if(phase==="end"){ctl.innerHTML='<div class="row"><button id="nr">الجولة الجاية</button></div>';if(ROLE==="guest"){$("nr").disabled=true;$("nr").textContent="ننتظر المضيف...";}else $("nr").onclick=newRound;return;}
+  if(phase==="neg"){negUI();}
+  else if(phase==="dec"&&dq.includes(ME)&&P[ME].dec===undefined){ctl.innerHTML='<div class="row"><button id="rv">كشف أوراقي</button><button class="sec" id="fd2">انسحب</button></div>';$("rv").onclick=()=>hAct("dec",true);$("fd2").onclick=()=>hAct("dec",false);}
+  else if(cur===ME){
+    const n=need(),allin=me.chips<n;
+    ctl.innerHTML='<div class="amt"><button class="step" id="m">−</button><span>رهانك: <b>'+myBet+(myBet>=me.chips?" (All in)":"")+'</b></span><button class="step" id="p">+</button></div><div class="row"><button id="go">راهن</button><button class="sec" id="fd">انسحب</button></div>';
+    $("m").disabled=$("p").disabled=allin;
+    $("m").onclick=()=>{myBet=Math.max(Math.min(n,me.chips),myBet-500);render();};
+    $("p").onclick=()=>{myBet=Math.min(me.chips,myBet+500);render();};
+    $("go").onclick=()=>hAct("bet",myBet);
+    $("fd").onclick=()=>hAct("fold");
+  }else ctl.innerHTML="";
+}
+function isH(i){return i===0||(ROLE==="host"&&i===1);}
+function HS(){return ROLE==="host"?[0,1]:[0];}
+function hAct(t,v){if(ROLE==="guest")sendAct({t,v});else exec(0,t,v);}
+function exec(s,t,v){
+  if(t==="bet"&&phase==="bet"&&order[pos]===s)act(s,Math.min(P[s].chips,Math.max(Math.min(need(),P[s].chips),+v||0)));
+  else if(t==="fold"&&phase==="bet"&&order[pos]===s)act(s,null);
+  else if(t==="dec"&&phase==="dec"&&dq.includes(s)&&P[s].dec===undefined)decAct(s,!!v);
+  else if(t==="borrow"&&P[s].chips<=0&&!P[s].loaned&&!over)borrow(s);
+  else if(t==="skip"&&phase==="neg"&&topI===s&&!pend)noDeal();
+  else if(t==="counter")counterAns(s,v);
+  else if(t==="cans"&&phase==="neg"&&pend&&ctr&&topI===s){
+    const q=ctr;ctr=null;let tot=0;opp.forEach(i=>tot+=offers[i]);
+    if(v&&tot-offers[q.s]+q.c<=P[topI].bet){offers[q.s]=q.c;results[q.s]=true;msg(P[topI].n+" وافق على طلب "+P[q.s].n);}
+    else msg(P[topI].n+" رفض طلب "+P[q.s].n);
+    if(opp.every(i=>results[i]!==undefined)){pend=false;conclude();}else render();
+  }
+  else if(t==="offer"&&phase==="neg"&&topI===s&&!pend){
+    const o={};let tot=0;
+    opp.forEach(i=>{o[i]=Math.max(0,Math.floor((+(v&&v[i])||0)/500)*500);tot+=o[i];});
+    if(tot>P[s].bet)return;
+    offers=o;runDeal();
+  }
+  else if(t==="ans"&&phase==="neg"&&pend&&opp.includes(s)&&results[s]===undefined&&!(ctr&&ctr.s===s)){
+    results[s]=!!v;
+    if(opp.every(i=>results[i]!==undefined)){pend=false;conclude();}else render();
+  }
+}
+let peer=null,conn=null,st_t;
+function sendAct(a){if(conn&&conn.open)conn.send({a});}
+function syncOut(){
+  if(ROLE!=="host"||!conn||!conn.open)return;
+  clearTimeout(st_t);
+  st_t=setTimeout(()=>{try{conn.send({s:JSON.stringify({P,round,order,pos,tb,phase,topI,dq,target,over,offers,opp,results,pend,ctr,m:$("msg").textContent})});}catch(e){}},150);
+}
+function goBack(){
+  try{if(conn)conn.close();}catch(e){}
+  try{if(peer)peer.destroy();}catch(e){}
+  conn=null;peer=null;clearTimeout(st_t);ROLE=null;ME=0;CODE="";$("bk").style.display="none";setup();
+}
+function hostRoom(){
+  const v=+$("tgt").value;if(!(v>10000)){msg("اكتب مبلغ أكبر من 10000");return;}target=v;
+  if(typeof Peer==="undefined"){msg("ما قدرت أحمّل الاتصال المباشر، تأكد من الإنترنت");return;}
+  CODE=String(1000+(Math.random()*9000|0));ROLE="host";ME=0;lastSeq=0;conn=null;
+  peer=new Peer("allin-"+CODE);
+  peer.on("open",()=>{
+    msg("رمز غرفتك: "+CODE+" — اعطه صاحبك وننتظره يدخل");
+    $("ctl").innerHTML='<div class="row"><button id="go2" disabled>ننتظر الضيف...</button></div>';
+    $("bk").style.display="inline-block";
+  });
+  peer.on("connection",c=>{
+    if(conn&&conn.open){c.close();return;}
+    conn=c;
+    c.on("data",d=>{if(d&&d.a)onAct({data:()=>({seq:lastSeq+1,a:JSON.stringify(d.a)})});});
+    c.on("close",()=>{if(phase!=="idle")msg("الضيف طلع من اللعبة");});
+  });
+  peer.on("error",e=>{
+    if(e&&e.type==="unavailable-id"){try{peer.destroy();}catch(x){}hostRoom();}
+    else msg("صار خطأ بالاتصال، جرّب ترجع وتنشئ غرفة من جديد");
+  });
+}
+function onAct(snap){
+  const d=snap.data();if(!d||!d.seq||d.seq<=lastSeq)return;lastSeq=d.seq;
+  let a;try{a=JSON.parse(d.a);}catch(e){return;}
+  if(a.t==="join"){const b=$("go2");if(b&&phase==="idle"){b.disabled=false;b.textContent="الضيف دخل — ابدأ اللعبة";b.onclick=()=>init();msg("الضيف دخل 🎉");}}
+  else exec(1,a.t,a.v);
+}
+function guestJoin(){
+  const c=$("cd").value.trim();if(!c)return;
+  if(typeof Peer==="undefined"){msg("ما قدرت أحمّل الاتصال المباشر، تأكد من الإنترنت");return;}
+  msg("نتصل بالغرفة...");
+  peer=new Peer();
+  peer.on("open",()=>{
+    conn=peer.connect("allin-"+c,{reliable:true});
+    const t=setTimeout(()=>{if(!conn.open)msg("ما لقيت غرفة بهالرمز أو الاتصال ما نجح");},10000);
+    conn.on("open",()=>{
+      clearTimeout(t);CODE=c;ROLE="guest";ME=1;$("seats").innerHTML="";$("ctl").innerHTML="";
+      conn.send({a:{t:"join"}});msg("دخلت الغرفة، ننتظر المضيف يبدأ...");$("bk").style.display="inline-block";
+    });
+    conn.on("data",d=>{if(d&&d.s)applyState({exists:true,data:()=>({s:d.s})});});
+    conn.on("close",()=>msg("انقطع الاتصال بالمضيف"));
+  });
+  peer.on("error",e=>msg(e&&e.type==="peer-unavailable"?"ما لقيت غرفة بهالرمز":"صار خطأ بالاتصال"));
+}
+function applyState(snap){
+  if(!snap.exists)return;let o;try{o=JSON.parse(snap.data().s);}catch(e){return;}
+  if(!o.P)return;$("bk").style.display="none";
+  P=o.P;P.forEach((p,i)=>{p.n=ONN[i];p.chips=+p.chips||0;p.bet=+p.bet||0;p.hand=(p.hand||[]).map(c=>({r:+c.r||1,s:SU.includes(c.s)?c.s:"♠"}));});
+  round=+o.round||0;order=o.order||[];pos=+o.pos||0;tb=+o.tb||0;phase=o.phase;topI=o.topI;dq=o.dq||[];target=+o.target||0;over=!!o.over;offers=o.offers||{};opp=o.opp||[];results=o.results||{};pend=!!o.pend;ctr=o.ctr||null;if(phase!=="neg")cnt=false;
+  $("tg").textContent="— الهدف: "+target;
+  const k=round+":"+pos+phase;if(k!==lk){lk=k;myBet=Math.min(need(),P[ME].chips);}
+  render();$("msg").textContent=String(o.m||"");
+}
+setup();
+</script>
+</body>
+</html>
