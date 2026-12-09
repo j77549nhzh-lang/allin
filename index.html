@@ -232,13 +232,13 @@ function resolve(){
   dq.forEach(i=>{const p=P[i];if(p.dec){p.rv=true;parts.push(p.n+": كشف");}else{p.fold=true;parts.push(p.n+": انسحب");}});
   msg("القرارات: "+parts.join(" · "));render();setTimeout(finish,2200);
 }
-let opp=[],offers={},results={},pend=false,ctr=null;
+let opp=[],offers={},results={},pend=false,ctr=null,ctrQ=[],GW=false,GQ=0;
 function decide(){
   const a=P.map((p,i)=>i).filter(i=>!P[i].fold);
   if(a.length<=1){finish();return;}
   topI=a.reduce((x,y)=>P[y].bet>=P[x].bet?y:x);
   dq=a.filter(i=>i!==topI).concat(topI);dpos=0;
-  opp=a.filter(i=>i!==topI);offers={};results={};pend=false;ctr=null;deal={};dealNote="";cnt=false;cm=false;
+  opp=a.filter(i=>i!==topI);offers={};results={};pend=false;ctr=null;ctrQ=[];deal={};dealNote="";cnt=false;cm=false;
   msg("أعلى رهان: "+P[topI].n+" ("+P[topI].bet+")");
   phase="neg";
   if(isH(topI)){opp.forEach(i=>offers[i]=0);render();return;}
@@ -289,7 +289,7 @@ function negUI(){
     c.querySelectorAll(".step").forEach(b=>b.onclick=()=>{const i=+b.dataset.i,d=+b.dataset.d,nv=Math.max(0,offers[i]+d);if(tot-offers[i]+nv<=mx){offers[i]=nv;negUI();}});
     $("of").onclick=()=>hAct("offer",offers);
     $("sk").onclick=()=>hAct("skip");
-  }else if(topI===ME&&pend&&ctr){topCtrUI(c);}else if(pend&&opp.includes(ME)&&results[ME]===undefined&&!(ctr&&ctr.s===ME)){pendUI(c);}else if(false){
+  }else if(topI===ME&&pend&&ctr){topCtrUI(c);}else if(pend&&opp.includes(ME)&&results[ME]===undefined&&!waitC()){pendUI(c);}else if(false){
     c.innerHTML='<div class="row"><button id="ac">أقبل وأنسحب</button><button class="sec" id="rf">أرفض</button></div>';
     $("ac").onclick=()=>humanAns(true);$("rf").onclick=()=>humanAns(false);
   }else c.innerHTML="";
@@ -366,6 +366,9 @@ function botNeg(){
   msg(T0.n+" يفاوض الباقين...");render();setTimeout(conclude,1500);
 }
 let cnt=false,cm=false,cval=500,tcm=false,tval=500;
+function hasCtr(s){return !!(ctr&&ctr.s===s)||ctrQ.some(q=>q.s===s);}
+function waitC(){return ROLE==="guest"?GW:hasCtr(ME);}
+function qn(){return ROLE==="guest"?GQ:ctrQ.length;}
 function topCtrUI(c){
   const q=ctr,tot=Object.values(offers).reduce((a,v)=>a+(+v||0),0),room=Math.max(0,P[ME].bet-tot+(+offers[q.s]||0));
   if(tcm){
@@ -376,7 +379,7 @@ function topCtrUI(c){
     $("ts").onclick=()=>{tcm=false;hAct("cans",cur());};
     $("tb2").onclick=()=>{tcm=false;topCtrUI(c);};
   }else{
-    c.innerHTML='<div style="font-size:14px;text-align:center;margin-bottom:6px">'+P[q.s].n+' يطلب '+q.c+' بدل '+offers[q.s]+' مقابل انسحابه</div><div class="row"><button id="ca">أقبل</button><button class="sec" id="cr">أرفض</button></div><div class="row"><button class="sec" id="ce">✏️ عدّل العرض واكتب رقمك</button></div>';
+    c.innerHTML='<div style="font-size:14px;text-align:center;margin-bottom:6px">'+P[q.s].n+' يطلب '+q.c+' بدل '+offers[q.s]+' مقابل انسحابه'+(qn()?' — وبعده '+qn()+' طلب':'')+'</div><div class="row"><button id="ca">أقبل</button><button class="sec" id="cr">أرفض</button></div><div class="row"><button class="sec" id="ce">✏️ عدّل العرض واكتب رقمك</button></div>';
     $("ca").onclick=()=>hAct("cans",true);
     $("cr").onclick=()=>hAct("cans",false);
     $("ce").onclick=()=>{tcm=true;tval=Math.min(room,Math.max(0,+offers[q.s]||0));topCtrUI(c);};
@@ -397,9 +400,9 @@ function pendUI(c){
   }
 }
 function counterAns(s,c){
-  if(!(phase==="neg"&&pend&&opp.includes(s)&&results[s]===undefined&&!ctr))return;
+  if(!(phase==="neg"&&pend&&opp.includes(s)&&results[s]===undefined&&!hasCtr(s)))return;
   c=Math.max(500,Math.min(Math.max(500,P[topI].bet),Math.floor((+c||0)/500)*500));
-  if(isH(topI)){ctr={s,c};msg(P[s].n+" رد على عرض "+P[topI].n);render();return;}
+  if(isH(topI)){const it={s,c};if(!ctr)ctr=it;else ctrQ.push(it);msg(P[s].n+" رد على عرض "+P[topI].n);render();return;}
   const T0=P[topI],T=T0.tp,cur=offers[s];
   const others=opp.filter(i=>i!==s).reduce((s,i)=>s+offers[i],0);
   const maxAff=Math.max(0,T0.bet-others);
@@ -464,11 +467,11 @@ function exec(s,t,v){
   else if(t==="skip"&&phase==="neg"&&topI===s&&!pend)noDeal();
   else if(t==="counter")counterAns(s,v);
   else if(t==="cans"&&phase==="neg"&&pend&&ctr&&topI===s){
-    const q=ctr;ctr=null;let tot=0;opp.forEach(i=>tot+=offers[i]);
+    const q=ctr;ctr=ctrQ.shift()||null;let tot=0;opp.forEach(i=>tot+=offers[i]);
     if(typeof v==="number"){
       const nv=Math.max(0,Math.floor(v/500)*500);
       if(tot-offers[q.s]+nv<=P[topI].bet){offers[q.s]=nv;msg(P[topI].n+" رد على "+P[q.s].n);render();}
-      else ctr=q;
+      else{if(ctr)ctrQ.unshift(ctr);ctr=q;}
       return;
     }
     if(v===true&&tot-offers[q.s]+q.c<=P[topI].bet){offers[q.s]=q.c;results[q.s]=true;msg(P[topI].n+" رد على "+P[q.s].n);}
@@ -481,7 +484,7 @@ function exec(s,t,v){
     if(tot>P[s].bet)return;
     offers=o;runDeal();
   }
-  else if(t==="ans"&&phase==="neg"&&pend&&opp.includes(s)&&results[s]===undefined&&!(ctr&&ctr.s===s)){
+  else if(t==="ans"&&phase==="neg"&&pend&&opp.includes(s)&&results[s]===undefined&&!hasCtr(s)){
     results[s]=!!v;
     if(opp.every(i=>results[i]!==undefined)){pend=false;conclude();}else render();
   }
@@ -507,7 +510,7 @@ function sendAct(a){if(conn&&conn.open)conn.send({a});}
 function viewFor(seat){
   const mine=topI===seat;
   return JSON.stringify({n:N,me:seat,round,order,pos,tb,phase,topI,dq,target,over,opp,pend,rs:RS,m:$("msg").textContent,
-    offers:mine?offers:{[seat]:offers[seat]},results:{[seat]:results[seat]},ctr:(ctr&&(mine||ctr.s===seat))?ctr:null,
+    offers:mine?offers:{[seat]:offers[seat]},results:{[seat]:results[seat]},ctr:(ctr&&mine)?ctr:null,wc:hasCtr(seat),qn:ctrQ.length,
     P:P.map((p,i)=>({n:p.n,chips:p.chips,bet:p.bet,fold:p.fold,show:p.show,rv:p.rv,debt:p.debt,out:p.out,loaned:p.loaned,dec:i===seat?p.dec:undefined,hand:(i===seat||p.show)?p.hand:p.hand.map(()=>({r:1,s:"♠"}))}))});
 }
 function syncOut(){
@@ -531,10 +534,11 @@ function lobbyUI(){
   b.onclick=()=>init();
 }
 function leftMid(seat){
+  ctrQ=ctrQ.filter(q=>q.s!==seat);if(ctr&&ctr.s===seat)ctr=ctrQ.shift()||null;
   msg(P[seat].n+" طلع من اللعبة وكمّل مكانه بوت");
   if(phase==="bet"&&order[pos]===seat)setTimeout(()=>bot(seat),600);
   else if(phase==="dec"&&dq.includes(seat)&&P[seat].dec===undefined)decAct(seat,botDecide(seat));
-  else if(phase==="neg"&&topI===seat){if(!pend)noDeal();else{ctr=null;opp.forEach(i=>{if(results[i]===undefined)results[i]=false;});pend=false;conclude();}}
+  else if(phase==="neg"&&topI===seat){if(!pend)noDeal();else{ctr=null;ctrQ=[];opp.forEach(i=>{if(results[i]===undefined)results[i]=false;});pend=false;conclude();}}
   else if(phase==="neg"&&pend&&opp.includes(seat)&&results[seat]===undefined){results[seat]=botAns(seat,offers[seat]||0);if(opp.every(i=>results[i]!==undefined)){pend=false;conclude();}}
 }
 function hostRoom(){
@@ -594,7 +598,7 @@ function applyState(snap){
   N=Math.min(13,Math.max(4,+o.n||4));ME=+o.me||0;
   P=o.P;P.forEach((p,i)=>{p.n=cleanName(p.n)||("لاعب "+(i+1));p.chips=+p.chips||0;p.bet=+p.bet||0;p.hand=(p.hand||[]).map(c=>({r:Math.min(13,Math.max(1,+c.r||1)),s:SU.includes(c.s)?c.s:"♠"}));});
   round=+o.round||0;order=o.order||[];pos=+o.pos||0;tb=+o.tb||0;phase=o.phase;topI=o.topI;dq=o.dq||[];target=+o.target||0;over=!!o.over;
-  offers=o.offers||{};opp=o.opp||[];results=o.results||{};pend=!!o.pend;ctr=o.ctr||null;RS=o.rs||null;if(phase!=="neg")cnt=false;
+  offers=o.offers||{};opp=o.opp||[];results=o.results||{};pend=!!o.pend;ctr=o.ctr||null;GW=!!o.wc;GQ=+o.qn||0;RS=o.rs||null;if(phase!=="neg")cnt=false;
   $("tg").textContent="— الهدف: "+target;
   const k=round+":"+pos+phase;if(k!==lk){lk=k;myBet=Math.min(need(),P[ME].chips);}
   render();$("msg").textContent=String(o.m||"");
